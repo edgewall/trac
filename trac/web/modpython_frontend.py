@@ -18,13 +18,20 @@
 
 import importlib
 import os
-import pkg_resources
 import sys
 import urllib.parse
+import warnings
 try:
     import threading
 except ImportError:
     import dummy_threading as threading
+
+with warnings.catch_warnings():
+    warnings.filterwarnings('ignore')
+    try:
+        import pkg_resources
+    except ImportError:
+        pkg_resources = None
 
 from mod_python import apache
 try:
@@ -35,7 +42,6 @@ try:
 except ImportError:
     version = "< 3.2"
 
-from trac import __version__ as VERSION
 from trac.web.wsgi import WSGIGateway, _ErrorsWrapper
 
 
@@ -126,26 +132,32 @@ class ModPythonGateway(WSGIGateway):
             if 'client closed connection' not in str(e):
                 raise
 
+
+def _set_extraction_path():
+    options = req.get_options()
+    egg_cache = options.get('PYTHON_EGG_CACHE')
+    if not egg_cache and options.get('TracEnv'):
+        egg_cache = os.path.join(options.get('TracEnv'), '.egg-cache')
+    if not egg_cache and options.get('TracEnvParentDir'):
+        egg_cache = os.path.join(options.get('TracEnvParentDir'), '.egg-cache')
+    if not egg_cache and req.subprocess_env.get('PYTHON_EGG_CACHE'):
+        egg_cache = req.subprocess_env.get('PYTHON_EGG_CACHE')
+    if egg_cache:
+        pkg_resources.set_extraction_path(egg_cache)
+
+
 _first = True
 _first_lock = threading.Lock()
+
 
 def handler(req):
     global _first
     with _first_lock:
         if _first:
             _first = False
-            options = req.get_options()
-            egg_cache = options.get('PYTHON_EGG_CACHE')
-            if not egg_cache and options.get('TracEnv'):
-                egg_cache = os.path.join(options.get('TracEnv'), '.egg-cache')
-            if not egg_cache and options.get('TracEnvParentDir'):
-                egg_cache = os.path.join(options.get('TracEnvParentDir'), '.egg-cache')
-            if not egg_cache and req.subprocess_env.get('PYTHON_EGG_CACHE'):
-                egg_cache = req.subprocess_env.get('PYTHON_EGG_CACHE')
-            if egg_cache:
-                pkg_resources.set_extraction_path(egg_cache)
+            if pkg_resources:
+                _set_extraction_path()
             importlib.reload(sys.modules['trac.web'])
-    pkg_resources.require('Trac==%s' % VERSION)
     gateway = ModPythonGateway(req, req.get_options())
     from trac.web.main import dispatch_request
     gateway.run(dispatch_request)
