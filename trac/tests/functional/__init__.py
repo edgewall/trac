@@ -59,7 +59,6 @@ import atexit
 import os
 import subprocess
 import unittest
-from pkg_resources import parse_version
 
 try:
     from svn import core
@@ -76,7 +75,7 @@ else:
 import trac
 from trac.test import TestSetup, TestCaseSetup
 from trac.tests.functional.better_twill import b, tc, selenium
-from trac.util import create_file, read_file
+from trac.util import create_file, parse_version, read_file
 
 
 internal_error = 'Trac detected an internal error:'
